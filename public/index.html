@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BMW Parts Catalog</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+
+
+<style>
+:root {
+    --bg: #0f172a;
+    --card: #111827;
+    --accent: #3b82f6;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --success: #22c55e;
+    --danger: #ef4444;
+}
+
+* {
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    margin: 0;
+    background: linear-gradient(135deg, #020617, #0f172a);
+    color: var(--text);
+    min-height: 100vh;
+}
+
+.container {
+    max-width: 900px;
+    margin: auto;
+    padding: 20px;
+}
+
+h1 {
+    text-align: center;
+    margin-bottom: 20px;
+    font-size: 1.8em;
+}
+
+.card {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 15px 30px rgba(0,0,0,0.4);
+}
+
+.form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.form input, .form select, .form button {
+    flex: 1 1 auto;
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    outline: none;
+    font-size: 14px;
+}
+
+.form input, .form select {
+    background: #020617;
+    color: var(--text);
+    border: 1px solid #1f2933;
+}
+
+.form button {
+    background: var(--accent);
+    color: #fff;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.form button:hover {
+    opacity: 0.9;
+}
+
+.search input {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid #1f2933;
+    background: #020617;
+    color: var(--text);
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+th, td {
+    padding: 10px;
+    text-align: left;
+}
+
+th {
+    color: var(--muted);
+}
+
+.status {
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.available {
+    background: rgba(34,197,94,0.15);
+    color: var(--success);
+}
+
+.out {
+    background: rgba(239,68,68,0.15);
+    color: var(--danger);
+}
+
+.actions button {
+    background: transparent;
+    border: 1px solid #1f2933;
+    color: var(--text);
+    margin-right: 5px;
+    padding: 5px 8px;
+    font-size: 12px;
+}
+
+.actions button:hover {
+    background: #020617;
+}
+
+@media (max-width: 600px) {
+    .form {
+        flex-direction: column;
+    }
+    th, td {
+        font-size: 12px;
+    }
+    .form button {
+        width: 100%;
+    }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h1>BMW Parts Catalog</h1>
+
+    <!-- Add part -->
+    <div class="card">
+        <div class="form">
+            <input id="name" placeholder="Part name">
+            <select id="status">
+                <option value="available">Available</option>
+                <option value="out of stock">Out of stock</option>
+            </select>
+            <input id="price" type="number" placeholder="Price ($)">
+            <button onclick="addPart()">Add</button>
+        </div>
+    </div>
+
+    <!-- Search -->
+    <div class="card search">
+        <input id="search" placeholder="Search parts..." oninput="render()">
+    </div>
+
+    <!-- Catalog -->
+    <div class="card">
+        <table>
+            <thead>
+                <tr>
+                    <th>Part name</th>
+                    <th>Status</th>
+                    <th>Price</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="list"></tbody>
+        </table>
+        <div id="empty" style="text-align:center; color: var(--muted); padding:20px; display:none;">No parts found</div>
+    </div>
+</div>
+
+<script>
+// 🔥 Firebase Config
+const firebaseConfig = {
+  apiKey: "AIzaSyBEXsqj1L48fA_BOY3enaH6deGfljj3peM",
+  authDomain: "bmw-catalog-57251.firebaseapp.com",
+  projectId: "bmw-catalog-57251",
+  storageBucket: "bmw-catalog-57251.firebasestorage.app",
+  messagingSenderId: "476987191381",
+  appId: "1:476987191381:web:a062c09cb148a72c1224dc",
+  measurementId: "G-N1WF1S13T9"
+};
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const partsRef = db.collection("parts");
+
+let parts = [];
+
+partsRef.onSnapshot(snapshot => {
+    parts = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    render();
+});
+
+function addPart() {
+    const name = document.getElementById("name").value.trim();
+    const status = document.getElementById("status").value;
+    const price = document.getElementById("price").value;
+
+    if (!name || !price) return;
+
+    partsRef.add({ name, status, price });
+    document.getElementById("name").value = "";
+    document.getElementById("price").value = "";
+}
+
+function toggleStatus(id, current) {
+    partsRef.doc(id).update({
+        status: current === "available" ? "out of stock" : "available"
+    });
+}
+
+function removePart(id) {
+    partsRef.doc(id).delete();
+}
+
+function render() {
+    const list = document.getElementById("list");
+    const q = document.getElementById("search").value.toLowerCase();
+    list.innerHTML = "";
+
+    const filtered = parts.filter(p => p.name.toLowerCase().includes(q));
+
+    document.getElementById("empty").style.display = filtered.length ? "none" : "block";
+
+    filtered.forEach(p => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${p.name}</td>
+            <td><span class="status ${p.status==='available'?'available':'out'}">${p.status}</span></td>
+            <td>$${p.price}</td>
+            <td class="actions">
+                <button onclick="toggleStatus('${p.id}','${p.status}')">Change</button>
+                <button onclick="removePart('${p.id}')">Delete</button>
+            </td>
+        `;
+        list.appendChild(tr);
+    });
+};
+
+async function loadParts() {
+  const res = await fetch("/api/parts");
+  parts = await res.json();
+  render();
+}
+
+async function addPart() {
+  await fetch("/api/parts", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ name, status, price })
+  });
+  loadParts();
+}
+
+
+</script>
+
+</body>
+</html>
